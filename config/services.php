@@ -39,6 +39,7 @@ return [
         'key'    => env('STRIPE_KEY'),
         'secret' => env('STRIPE_SECRET'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'recibos_permitir_directo' => env('STRIPE_RECIBOS_DIRECTO', false),
     ],
 
         'cron' => [
@@ -48,4 +49,10 @@ return [
         'soporte' => [
         'correo' => env('SOPORTE_CORREO'),
     ],
+
+    'gemini' => [
+    'api_key'       => env('GEMINI_API_KEY'),
+    'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+    'limite_diario' => (int) env('SOPORTE_LIMITE_DIARIO', 20),
+],
 ];
