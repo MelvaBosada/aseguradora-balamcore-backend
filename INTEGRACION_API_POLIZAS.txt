@@ -1,0 +1,164 @@
+INTEGRACION DEL LISTADO DE POLIZAS - BALAMCORE
+
+Este instructivo configura el consumo del listado de polizas para la aseguradora ID 1.
+La API key queda limitada a esa aseguradora y al listado "polizas".
+
+0. PUBLICAR LOS CAMBIOS DEL BACKEND BALAMCORE
+
+Antes de crear la key, los cambios del API deben estar desplegados en un backend accesible
+por internet. Usa el flujo normal del equipo: sube/revisa los cambios del API, despliega
+la version del backend y confirma su URL publica HTTPS.
+
+Si el backend BalamCore esta en Render, abre el servicio web en el dashboard y copia su
+URL publica:
+
+    https://aseguradora-balamcore-backend-s3x6.onrender.com
+
+Esa URL de Render es BALAMCORE_API_URL. No uses la URL del frontend de Vercel como URL
+del API. Render gestiona TLS para sus dominios y para dominios personalizados configurados.
+
+La URL del frontend se consulta en el proyecto de Vercel, en Settings > Domains. El dominio
+predeterminado normalmente tiene esta forma:
+
+    https://<nombre-del-proyecto>.vercel.app
+
+Vercel gestiona el certificado SSL del dominio cuando su configuracion DNS es valida.
+
+No uses "git add ." sin revisar: podria incluir cambios locales ajenos a esta integracion.
+No agregues ninguna API key al repositorio.
+
+1. APLICAR MIGRACIONES EN EL BACKEND BALAMCORE
+
+Dentro del contenedor del backend:
+
+    php artisan migrate
+
+2. REVOCAR LA KEY QUE SE COMPARTIO EN EL CHAT
+
+Esa key debe considerarse expuesta. No la pongas en este archivo ni la reutilices.
+En Render Shell ejecuta:
+
+    php artisan apikey:gestionar listar
+
+Identifica la fila por su prefijo y revoca esa fila usando su ID:
+
+    php artisan apikey:gestionar revocar <ID_DE_LA_KEY>
+
+3. CREAR UNA KEY NUEVA
+
+Dentro del mismo contenedor, ejecuta:
+
+    php artisan apikey:gestionar crear "Sistema externo polizas" --listados=polizas --aseguradora=1
+
+Artisan muestra la key una sola vez. Copiala directamente a las variables secretas del
+backend de Vercel; no la pegues en este TXT, en el frontend ni en el repositorio. En la
+base de datos solo se guarda el hash. No se crea un usuario Sanctum: se crea un registro
+de integracion en api_keys.
+
+Para comprobar que quedo activa y asociada a la aseguradora correcta:
+
+    php artisan apikey:gestionar listar
+
+4. CONFIGURAR VARIABLES EN VERCEL
+
+En el proyecto de Vercel de la otra persona, abre Settings > Environment Variables y
+agrega estas variables para Production:
+
+    BALAMCORE_API_URL=https://aseguradora-balamcore-backend-s3x6.onrender.com
+    BALAMCORE_API_KEY=<KEY_NUEVA_DE_API>
+
+Guarda y vuelve a desplegar el proyecto de Vercel para que las variables esten disponibles.
+
+No uses prefijos NEXT_PUBLIC_ ni VITE_ para la key. No la pongas en componentes React:
+el codigo que llega al navegador permite que cualquier visitante la vea.
+
+5. PROBAR DESDE TERMINAL
+
+En una terminal con acceso al backend, define la URL y pega la key cuando se solicite.
+La entrada de la key no se muestra:
+
+    BALAMCORE_API_URL="https://aseguradora-balamcore-backend-s3x6.onrender.com"
+    read -r -s -p "API key: " KEY; printf '\n'
+    curl -sS "${BALAMCORE_API_URL}/api/v1/listados/polizas" \
+      -H "Accept: application/json" \
+      -H "X-API-Key: ${KEY}" |
+    php -r 'echo json_encode(json_decode(stream_get_contents(STDIN)), JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES), PHP_EOL;'
+    unset KEY
+
+La respuesta correcta es HTTP 200 y contiene un objeto con listado, total, generado_en
+y data. Cada elemento de data contiene:
+
+    numero_poliza
+    tipo
+    estatus
+    fecha_emision
+    fecha_inicio
+    fecha_fin
+    suma_asegurada
+    prima_neta
+    derecho_poliza
+    iva
+    prima_total
+    forma_pago
+    dia_pago
+    fecha_primer_pago
+    siguiente_pago
+    aviso_enviado_at
+    cliente_nombre
+    empleado_nombre
+
+No se devuelven IDs, observaciones, rutas/tamanos/nombres de documentos, fecha_cese_efectos
+ni metadatos deleted_at/deleted_by. Las polizas eliminadas tampoco se incluyen.
+
+6. CREAR UNA RUTA DE SERVIDOR EN VERCEL
+
+La key solo se usa en el servidor. Si el proyecto de Vercel admite Functions en una carpeta
+api/, crea api/polizas.js. Si usa Next.js u otro framework, coloca el mismo codigo en su
+ruta de servidor equivalente:
+
+    export default async function handler(req, res) {
+      if (req.method !== 'GET') {
+        return res.status(405).json({ message: 'Metodo no permitido' });
+      }
+
+      const response = await fetch(
+        `${process.env.BALAMCORE_API_URL}/api/v1/listados/polizas`,
+        {
+          headers: {
+            Accept: 'application/json',
+            'X-API-Key': process.env.BALAMCORE_API_KEY,
+          },
+        }
+      );
+
+      const resultado = await response.json();
+      return res.status(response.status).json(resultado);
+    }
+
+La ruta del sistema externo queda disponible como /api/polizas. El servidor envia la key a
+BalamCore; el navegador nunca la recibe.
+
+7. CONSUMIR LA RUTA PROPIA DESDE EL FRONTEND
+
+El navegador llama a una ruta del backend de su propio sistema. Esa ruta usa la funcion
+anterior y devuelve el JSON al frontend:
+
+    const response = await fetch('/api/polizas');
+    if (!response.ok) {
+      throw new Error(`Error al cargar polizas: HTTP ${response.status}`);
+    }
+
+    const resultado = await response.json();
+    setPolizas(resultado.data);
+
+El frontend solo llama a /api/polizas de su mismo proyecto de Vercel. No debe llamar
+directamente a BalamCore con la key.
+
+8. ERRORES FRECUENTES
+
+    401: falta la key, es incorrecta, esta revocada o expirada.
+    403: la key no tiene permitido "polizas" o no esta vinculada a una aseguradora.
+    404: URL o nombre de listado incorrectos.
+
+Si la aseguradora 1 no existe en la base de datos, el comando de creacion rechazara la
+key. En ese caso confirma el ID correcto antes de crearla.

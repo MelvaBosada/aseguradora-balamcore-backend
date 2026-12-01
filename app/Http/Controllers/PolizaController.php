@@ -13,6 +13,7 @@ use App\Models\Reportes;
 use App\Services\PolizaBitacoraService;
 use App\Services\PolizaCoberturasService;
 use App\Services\PolizaFinanzasService;
+use App\Services\PolizaRecibosService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -383,6 +384,10 @@ class PolizaController extends Controller
 
                 $this->sincronizarBienes($poliza, $bienesIds, $precios);
                 $this->coberturas->sincronizar($poliza, $coberturasIds);
+
+                // Recibos de cobro (uno por cada pago de la vigencia). Dentro de la transacción:
+                // si algo falla después, no queda una póliza con recibos a medias.
+                app(PolizaRecibosService::class)->generarParaPoliza($poliza);
 
                 $this->bitacora->registrar(
                     $poliza->id,
@@ -809,11 +814,18 @@ class PolizaController extends Controller
                 $estatusAnterior = $poliza->estatus;
                 $poliza->update(['estatus' => 'cancelada']);
 
+                // Los recibos que aún no se pagan ya no se cobran. Los pagados se conservan (son historial contable).
+                $recibosCancelados = DB::table('polizas_recibos')
+                    ->where('id_poliza', $poliza->id)
+                    ->where('estatus', 'pendiente')
+                    ->update(['estatus' => 'cancelado', 'updated_at' => now()]);
+
                 $this->bitacora->registrar(
                     $poliza->id,
                     (int) $poliza->id_aseguradora,
                     'estatus',
-                    "Póliza {$poliza->numero_poliza} cancelada. Motivo: {$motivo}",
+                    "Póliza {$poliza->numero_poliza} cancelada. Motivo: {$motivo}"
+                        . ($recibosCancelados ? " · Recibos pendientes cancelados: {$recibosCancelados}" : ''),
                     [
                         'estatus' => ['antes' => $estatusAnterior, 'despues' => 'cancelada'],
                         'motivo'  => ['antes' => null, 'despues' => $motivo],
@@ -842,6 +854,13 @@ class PolizaController extends Controller
                 ], 422);
             }
 
+            // Un pago recibido es un registro contable: la póliza que lo tiene no se elimina (los recibos se borrarían en cascada)
+            if (DB::table('polizas_recibos')->where('id_poliza', $poliza->id)->where('estatus', 'pagado')->exists()) {
+                return response()->json([
+                    'message' => 'La póliza tiene recibos pagados y no se puede eliminar. Cancélala si ya no debe operar.',
+                ], 422);
+            }
+
             $carpeta = "polizas/{$poliza->id_aseguradora}/{$poliza->id}";
 
             // Queda constancia en la bitácora aunque la póliza desaparezca
@@ -854,7 +873,7 @@ class PolizaController extends Controller
 
             Bienes::where('id_poliza', $id)->update(['id_poliza' => null]);
             DB::table('polizas_x_cobertura')->where('id_poliza', $poliza->id)->delete();
-            $poliza->delete(); // los endosos se borran en cascada
+            $poliza->delete(); // los endosos y los recibos se borran en cascada
 
             // Borra el PDF de la póliza y los de sus endosos
             Storage::disk('local')->deleteDirectory($carpeta);
@@ -1130,6 +1149,18 @@ class PolizaController extends Controller
             'tipo_endoso' => $tipo,
             'ajuste_prima' => $monto,
         ]);
+
+        // Un endoso que AUMENTA la prima genera su propio recibo por el ajuste a prorrata.
+        // (Uno que la disminuye no genera recibo: es una devolución y no se cobra.)
+        if ($tipo === 'A') {
+            app(PolizaRecibosService::class)->generarParaEndoso(
+                $poliza,
+                $endoso->id,
+                $numero,
+                $monto,
+                $fechaEfecto ?: now()->toDateString()
+            );
+        }
 
         $detalleAjuste = $monto != 0.0
             ? sprintf(' · ajuste de prima a prorrata: %s$%s', $monto > 0 ? '+' : '-', number_format(abs($monto), 2))

@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permiso' => \App\Http\Middleware\CheckPermiso::class,
             'plan' => \App\Http\Middleware\CheckPlan::class,
             'suscripcion.vigente' => \App\Http\Middleware\EnsureSuscripcionVigente::class,
+            'api.key.externa' => \App\Http\Middleware\ApiKeyExterna::class,
         ]);
 
         $middleware->redirectGuestsTo(

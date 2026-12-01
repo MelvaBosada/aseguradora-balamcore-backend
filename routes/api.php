@@ -42,7 +42,9 @@ use App\Http\Controllers\PolizaCoberturaController;
 use App\Http\Controllers\EvaluacionFlujoController;
 use App\Http\Controllers\MarcaAseguradoraController;
 use App\Http\Controllers\PolizaPdfController;
-
+use App\Http\Controllers\PagoEnLineaController;
+use App\Http\Controllers\SoporteChatController;
+use App\Http\Controllers\ApiListadosController;
 
 
 
@@ -55,6 +57,24 @@ Route::post('/login',         [AuthController::class, 'login']);
 
 Route::post('/stripe/webhook',    [StripeWebhookController::class, 'handle']);
 Route::get('/cron/suscripciones', [CronController::class, 'suscripciones']);
+
+// ── Pago en línea de recibos (PÚBLICO: el cliente no inicia sesión) ──
+// Va FUERA de auth:sanctum y de suscripcion.vigente. El webhook de Stripe tampoco lleva sesión.
+Route::prefix('pago-en-linea')->middleware('throttle:30,1')->group(function () {
+    Route::post('/poliza',   [PagoEnLineaController::class, 'poliza']);
+    Route::post('/recibos',  [PagoEnLineaController::class, 'recibos']);
+    Route::post('/checkout', [PagoEnLineaController::class, 'checkout'])->middleware('throttle:10,1');
+    Route::get('/resultado/{ref}', [PagoEnLineaController::class, 'resultado'])->whereUuid('ref');
+    Route::get('/marca', [PagoEnLineaController::class, 'marca']);
+});
+Route::post('/stripe/webhook-recibos', [PagoEnLineaController::class, 'webhook']);
+
+// ── API externa para otros sistemas (autenticada con X-API-Key, sin sesión) ──
+Route::prefix('v1')->middleware(['throttle:60,1', 'api.key.externa'])->group(function () {
+    Route::get('/listados', [ApiListadosController::class, 'indice']);
+    Route::get('/listados/{listado}', [ApiListadosController::class, 'mostrar'])
+        ->whereIn('listado', ApiListadosController::LISTADOS);
+});
 
 // ── Rutas protegidas con Sanctum ───────────────
 Route::middleware('auth:sanctum')->group(function () {
@@ -90,6 +110,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/suscripcion/factura-ejemplo/{id}',   [FacturacionController::class, 'facturaEjemplo']);
 
     Route::post('/tour/completar', [AuthController::class, 'completarTour']);
+    Route::post('/soporte/chat', [SoporteChatController::class, 'chat'])->middleware('throttle:20,1');
 
     // ── Planes y Módulos ────────────────────────────────────────────
     Route::get('/planes', [PlanController::class, 'index']);
