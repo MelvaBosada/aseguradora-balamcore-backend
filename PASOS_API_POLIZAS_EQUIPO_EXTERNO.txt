@@ -1,0 +1,84 @@
+LISTADO DE POLIZAS DE BALAMCORE
+
+1. CONFIGURAR VARIABLES EN EL SERVIDOR DE USTEDES
+
+Configuren estas variables en las variables privadas de su backend/hosting:
+
+    BALAMCORE_API_URL=https://aseguradora-balamcore-backend-s3x6.onrender.com
+    BALAMCORE_API_KEY=<PEGAR_AQUI_LA_KEY_NUEVA_RECIBIDA_EN_PRIVADO>
+
+La key debe ser nueva y recibida por un canal seguro. No la pongan en este archivo,
+en el repositorio ni en codigo que se ejecute en el navegador.
+
+2. CONSULTAR DESDE SU BACKEND
+
+Hagan una peticion GET a:
+
+    https://aseguradora-balamcore-backend-s3x6.onrender.com/api/v1/listados/polizas
+
+Envia los headers:
+
+    Accept: application/json
+    X-API-Key: valor de BALAMCORE_API_KEY
+
+Ejemplo JavaScript para el servidor:
+
+    const response = await fetch(
+      `${process.env.BALAMCORE_API_URL}/api/v1/listados/polizas`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'X-API-Key': process.env.BALAMCORE_API_KEY,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`BalamCore respondio HTTP ${response.status}`);
+    }
+
+    const resultado = await response.json();
+
+3. MOSTRAR LOS DATOS EN SU FRONTEND
+
+El frontend debe pedir los datos a una ruta de su propio backend, por ejemplo:
+
+    const response = await fetch('/api/polizas');
+    if (!response.ok) {
+      throw new Error(`Error al cargar polizas: HTTP ${response.status}`);
+    }
+
+    const resultado = await response.json();
+    setPolizas(resultado.data);
+
+La ruta /api/polizas de su backend debe llamar a BalamCore usando las variables del paso
+1 y devolver el JSON. Asi la key no se expone en el navegador.
+
+4. CAMPOS QUE RECIBIRAN POR POLIZA
+
+    numero_poliza
+    tipo
+    estatus
+    fecha_emision
+    fecha_inicio
+    fecha_fin
+    suma_asegurada
+    prima_neta
+    derecho_poliza
+    iva
+    prima_total
+    forma_pago
+    dia_pago
+    fecha_primer_pago
+    siguiente_pago
+    aviso_enviado_at
+    cliente_nombre
+    empleado_nombre
+
+El acceso esta limitado a la aseguradora asociada a la key. No se devuelven IDs,
+observaciones, datos de documentos ni polizas eliminadas.
+
+5. ERRORES
+
+    401: key faltante, incorrecta, revocada o expirada.
+    403: key sin permiso para consultar polizas o sin aseguradora asociada.

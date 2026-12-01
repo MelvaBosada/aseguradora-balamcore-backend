@@ -22,6 +22,10 @@ class CronController extends Controller
         Artisan::call('polizas:marcar-vencidas');
         $polizas = trim(Artisan::output());
 
-        return response()->json(['ok' => true, 'cobros' => $cobros, 'avisos' => $avisos, 'polizas' => $polizas]);
+        // Cobranza de pólizas: genera recibos faltantes y suspende por falta de pago (si la aseguradora lo activó)
+        Artisan::call('polizas:cobranza');
+        $cobranza = trim(Artisan::output());
+
+        return response()->json(['ok' => true, 'cobros' => $cobros, 'avisos' => $avisos, 'polizas' => $polizas, 'cobranza' => $cobranza]);
     }
 }
