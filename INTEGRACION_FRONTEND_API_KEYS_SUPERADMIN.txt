@@ -1,0 +1,114 @@
+INTEGRAR GESTIÓN DE API KEYS EN SUPER ADMIN
+
+El backend expone endpoints para que la pantalla de Super Admin cree, consulte y
+revoque las API keys externas. No se encontró el repositorio/componentes del
+frontend en este proyecto; este documento describe el contrato para conectarlo.
+
+AUTENTICACIÓN
+
+Los endpoints requieren iniciar sesión como Super Admin. Usa el cliente HTTP que
+ya utiliza el frontend y el token Sanctum recibido en el login:
+
+Authorization: Bearer <token-de-sesion>
+Accept: application/json
+
+No uses la API key externa para administrar las keys desde esta pantalla. Esa
+key se entrega al sistema consumidor y no sustituye el token de sesión.
+
+ENDPOINTS
+
+1. Listar keys existentes
+
+GET /api/superadmin/api-keys
+
+Respuesta:
+{
+  "data": [
+    {
+      "id": 12,
+      "nombre": "Sistema contabilidad",
+      "prefijo": "bc_live_abcd",
+      "listados": ["planes"],
+      "id_aseguradora": null,
+      "activa": true,
+      "expira_en": null,
+      "ultimo_uso": null,
+      "created_at": "2026-12-03T08:00:00.000000Z"
+    }
+  ]
+}
+
+Por seguridad, el listado nunca devuelve la key completa ni su hash.
+
+2. Crear una key
+
+POST /api/superadmin/api-keys
+Content-Type: application/json
+
+{
+  "nombre": "Sistema contabilidad",
+  "listados": ["planes"],
+  "dias": 90
+}
+
+Campos:
+- nombre: requerido, hasta 100 caracteres.
+- listados: arreglo no vacío con "planes" y/o "polizas".
+- id_aseguradora: requerido cuando se autoriza "polizas"; debe ser una
+  aseguradora existente.
+- dias: opcional; número de días hasta la expiración.
+
+Ejemplo Axios usando el cliente autenticado existente:
+
+const response = await api.post('/superadmin/api-keys', {
+  nombre,
+  listados,
+  ...(listados.includes('polizas') ? { id_aseguradora } : {}),
+  ...(dias ? { dias: Number(dias) } : {}),
+});
+
+La respuesta HTTP 201 incluye:
+{
+  "message": "API key creada. Cópiala ahora; no se volverá a mostrar.",
+  "api_key": "bc_live_...",
+  "data": {
+    "id": 12,
+    "nombre": "Sistema contabilidad",
+    "prefijo": "bc_live_abcd",
+    "listados": ["planes"],
+    "id_aseguradora": null,
+    "activa": true,
+    "expira_en": "..."
+  }
+}
+
+En la interfaz, muestra api_key inmediatamente en un modal con botón de copiar y
+un aviso para guardarla. No la guardes en localStorage, no la vuelvas a mostrar
+al abrir el registro y no la envíes a logs ni herramientas de analítica. La BD
+solo conserva el hash SHA-256.
+
+3. Revocar una key
+
+PATCH /api/superadmin/api-keys/{id}/revocar
+
+Ejemplo:
+
+await api.patch(`/superadmin/api-keys/${id}/revocar`);
+
+Pide confirmación antes de revocar. La operación desactiva la key de forma
+permanente; para volver a integrar el sistema se debe crear otra key.
+
+ERRORES
+
+- 401: no hay sesión válida; volver a iniciar sesión.
+- 403: el usuario no es Super Admin.
+- 404: la key a revocar no existe.
+- 422: los datos no son válidos (por ejemplo, pólizas sin aseguradora).
+
+UI SUGERIDA
+
+- Tabla: equipo, prefijo, listados, aseguradora, estado, expiración, último uso.
+- Formulario: nombre, listados permitidos, aseguradora (mostrar solo si se
+  selecciona "polizas") y vigencia en días opcional.
+- Acción "Revocar" solo para keys activas.
+- Modal de creación con la key completa disponible una única vez.

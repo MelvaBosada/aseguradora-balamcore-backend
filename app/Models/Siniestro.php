@@ -74,6 +74,11 @@ class Siniestro extends Model
         return $this->belongsTo(Reportes::class, 'id_reporte');
     }
 
+    public function aseguradora()
+    {
+        return $this->belongsTo(Aseguradora::class, 'id_aseguradora');
+    }
+
     public function empleado()
     {
         return $this->belongsTo(Empleado::class, 'id_empleado');

@@ -45,6 +45,8 @@ use App\Http\Controllers\PolizaPdfController;
 use App\Http\Controllers\PagoEnLineaController;
 use App\Http\Controllers\SoporteChatController;
 use App\Http\Controllers\ApiListadosController;
+use App\Http\Controllers\GseaFoliosController;
+use App\Http\Controllers\SuperAdminApiKeyController;
 
 
 
@@ -80,6 +82,8 @@ Route::prefix('v1')->middleware(['throttle:60,1', 'api.key.externa'])->group(fun
 Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/folios', [GseaFoliosController::class, 'index'])
+        ->middleware(['permiso:gsea.folios', 'throttle:60,1']);
 
     // ==================================================
     // RUTAS LIBRES DE SUSCRIPCIÓN (Para poder pagar/administrar aunque esté vencida)
@@ -166,6 +170,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/dashboard',                   [SuperAdminController::class, 'dashboard']);
         Route::get('/aseguradoras',                [SuperAdminController::class, 'aseguradoras']);
         Route::patch('/aseguradoras/{id}/estatus', [SuperAdminController::class, 'cambiarEstatusAseguradora']);
+        Route::get('/api-keys',                    [SuperAdminApiKeyController::class, 'index'])->middleware(SoloSuperadmin::class);
+        Route::post('/api-keys',                   [SuperAdminApiKeyController::class, 'store'])->middleware([SoloSuperadmin::class, 'throttle:10,1']);
+        Route::patch('/api-keys/{id}/revocar',     [SuperAdminApiKeyController::class, 'revoke'])->whereNumber('id')->middleware([SoloSuperadmin::class, 'throttle:10,1']);
         Route::get('/reembolsos',                  [FacturacionController::class, 'reembolsosListar']);
         Route::post('/reembolsos/{id}/resolver',   [FacturacionController::class, 'reembolsosResolver']);
     });
@@ -293,6 +300,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // OJO: pendientes-autorizacion va ANTES de /evaluaciones/{id}, si no Laravel la toma como un id
         Route::get('/evaluaciones/pendientes-autorizacion', [EvaluacionFlujoController::class, 'pendientes']);
         Route::get('/evaluaciones/{id}', [EvaluacionController::class, 'show']);
+        Route::get('/evaluaciones/{id}/pdf', [EvaluacionController::class, 'pdf'])->whereNumber('id');
 
         // ── Evaluaciones (flujo) ─────────────────────────────
         // Capturar y enviar requiere el módulo; aprobar/devolver se valida por nivel en EvaluacionService
@@ -306,6 +314,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // ── Indemnizaciones (las genera el sistema) ───────────
         Route::get('/indemnizaciones',      [IndemnizacionesController::class, 'index']);
         Route::get('/indemnizaciones/{id}', [IndemnizacionesController::class, 'show']);
+        Route::get('/indemnizaciones/{id}/pdf', [IndemnizacionesController::class, 'pdf'])->whereNumber('id');
         Route::post('/indemnizaciones/{id}/confirmar-pago', [IndemnizacionesController::class, 'confirmarPago'])->middleware('permiso:indemnizaciones.confirmar');
         Route::post('/indemnizaciones/{id}/pagar',          [IndemnizacionesController::class, 'pagar'])->middleware('permiso:indemnizaciones.pagar');
         Route::post('/indemnizaciones/{id}/cancelar',       [IndemnizacionesController::class, 'cancelar'])->middleware('permiso:indemnizaciones.pagar');

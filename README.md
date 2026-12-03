@@ -57,3 +57,16 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## WhatsApp (Green API)
+
+Configura `GREENAPI_URL`, `GREENAPI_ID_INSTANCE`, `GREENAPI_TOKEN`, `GREENAPI_ENABLED`,
+`FRONTEND_URL` y `PAGO_EN_LINEA_PATH` en `.env` y en las variables de entorno de Render.
+No guardes el token en el repositorio. Después de desplegar, ejecuta `php artisan migrate --force`.
+El consentimiento y teléfono se administran mediante los campos `whatsapp_opt_in` y
+`whatsapp_telefono` del cliente; solo los clientes con consentimiento y teléfono reciben mensajes.
+
+Render debe ejecutar el scheduler (`php artisan schedule:work`, o un Cron Job que ejecute
+`php artisan schedule:run` cada minuto) y un worker persistente de colas:
+`php artisan queue:work --tries=1 --timeout=80`. Los recordatorios se programan diariamente a
+las 09:00 de `America/Merida`. Prueba la conexión con `php artisan whatsapp:probar 5512345678`.
