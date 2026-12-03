@@ -6,6 +6,8 @@ use App\Models\Aseguradora;
 use App\Models\Siniestro;
 use App\Models\SiniestroDocumento;
 use App\Models\SiniestroNotificacion;
+use App\Models\Evaluacion;
+use App\Models\Indemnizaciones;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
@@ -16,7 +18,7 @@ use Illuminate\Support\Facades\Mail;
  * Tipos: apertura, documentos_faltantes, documento_rechazado, documentos_completos,
  *        recordatorio, siniestro_rechazado (al cliente) y alerta_vencidos (al ajustador).
  *
- * WhatsApp u otro canal: se agrega otro método de envío dentro de enviar(); el resto no cambia.
+ * Los avisos al cliente también se programan por WhatsApp cuando tiene opt-in.
  */
 class NotificacionSiniestroService
 {
@@ -55,21 +57,52 @@ class NotificacionSiniestroService
 
         if (!$destino) {
             SiniestroNotificacion::create($registro + ['estado' => 'fallida', 'error' => 'Sin correo de destino.']);
-            return;
+        } else {
+            try {
+                Mail::send('emails.siniestro', $contenido['vista'], function ($m) use ($destino, $contenido, $aseg) {
+                    $m->to($destino)->subject($contenido['asunto']);
+                    if ($aseg?->correo) {
+                        $m->replyTo($aseg->correo, $aseg->nombre);
+                    }
+                });
+
+                SiniestroNotificacion::create($registro + ['estado' => 'enviada']);
+            } catch (\Throwable $e) {
+                Log::error("Correo de siniestro {$siniestro->numero_siniestro} ({$tipo}): " . $e->getMessage());
+                SiniestroNotificacion::create($registro + ['estado' => 'fallida', 'error' => mb_substr($e->getMessage(), 0, 500)]);
+            }
         }
 
-        try {
-            Mail::send('emails.siniestro', $contenido['vista'], function ($m) use ($destino, $contenido, $aseg) {
-                $m->to($destino)->subject($contenido['asunto']);
-                if ($aseg?->correo) {
-                    $m->replyTo($aseg->correo, $aseg->nombre);
-                }
-            });
-
-            SiniestroNotificacion::create($registro + ['estado' => 'enviada']);
-        } catch (\Throwable $e) {
-            Log::error("Correo de siniestro {$siniestro->numero_siniestro} ({$tipo}): " . $e->getMessage());
-            SiniestroNotificacion::create($registro + ['estado' => 'fallida', 'error' => mb_substr($e->getMessage(), 0, 500)]);
+        if (!$interna && $cliente) {
+            $evaluacion = in_array($tipo, ['siniestro_aprobado', 'siniestro_rechazado', 'sin_indemnizacion'], true)
+                ? Evaluacion::where('id_siniestro', $siniestro->id)->orderByDesc('id')->first()
+                : null;
+            $indemnizacion = $tipo === 'indemnizacion_pagada'
+                ? Indemnizaciones::where('id_siniestro', $siniestro->id)
+                    ->where('estatus', 'pagada')
+                    ->orderByDesc('id')
+                    ->first()
+                : null;
+            app(WhatsAppChannel::class)->enviarCorreo(
+                $cliente,
+                self::class,
+                $contenido['asunto'],
+                implode("\n", array_filter(array_merge(
+                    [$contenido['vista']['titulo']],
+                    $contenido['vista']['parrafos'],
+                    array_map(fn ($documento) => $documento['nombre'] ?? '', $contenido['vista']['documentos']),
+                    $contenido['vista']['cierre'],
+                    $evaluacion ? ['Adjuntamos el documento de evaluación del siniestro.'] : [],
+                    $indemnizacion ? ['Adjuntamos el documento de indemnización.'] : []
+                ))),
+                null,
+                $tipo,
+                $evaluacion,
+                $indemnizacion,
+                $evaluacion
+                    ? "siniestro:{$siniestro->id}:{$tipo}:evaluacion:{$evaluacion->id}"
+                    : ($indemnizacion ? "siniestro:{$siniestro->id}:{$tipo}:indemnizacion:{$indemnizacion->id}" : null)
+            );
         }
     }
 

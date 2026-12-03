@@ -1,0 +1,35 @@
+RESUMEN DE TAREAS IMPLEMENTADAS
+
+Nota: este entorno no tiene acceso a Jira. La siguiente lista se elaboro a partir
+de los cambios pendientes en la rama melva; no incluye claves ni estados oficiales
+de tickets y debe cotejarse con Jira antes de atribuirla a tickets concretos.
+
+1. Integracion de notificaciones por WhatsApp
+   - Agregar consentimiento y telefono de WhatsApp a los clientes.
+   - Integrar el envio mediante Green API, con registro de mensajes y procesamiento
+     en cola.
+   - Enviar avisos relacionados con polizas, siniestros y documentos PDF, respetando
+     el consentimiento del cliente.
+   - Programar recordatorios de vencimiento y agregar comandos para probar y previsualizar.
+
+2. Generacion y entrega de documentos PDF
+   - Incorporar endpoints para consultar y descargar los PDF de evaluaciones e
+     indemnizaciones.
+   - Generar documentos desde el backend e incluir el logo de la aseguradora en los PDF
+     correspondientes.
+   - Adjuntar documentos a las notificaciones de WhatsApp cuando corresponda.
+
+3. Consulta de folios G-SEA
+   - Integrar la consulta de folios desde el backend, con autenticacion, permiso
+     especifico y limite de solicitudes.
+   - Adaptar y validar la respuesta de G-SEA antes de devolverla al cliente.
+
+4. Administracion de API keys externas
+   - Agregar funciones de superadministrador para listar, crear y revocar API keys.
+   - Almacenar el hash de la clave y mostrar la clave completa solo durante su creacion.
+   - Validar permisos de listados y aseguradora, y limitar solicitudes de escritura.
+
+5. Configuracion y operacion
+   - Documentar variables de entorno, configuracion de despliegue, scheduler, worker
+     de colas y contratos necesarios para la integracion con el frontend.
+   - Agregar pruebas para los flujos de WhatsApp, folios, API keys y documentos PDF.

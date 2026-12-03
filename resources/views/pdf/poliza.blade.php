@@ -14,7 +14,11 @@
     body { font-size: 10px; color: #1f2937; margin: 0; }
 
     .header { position: fixed; top: -70px; left: 0; right: 0; height: 60px; border-bottom: 3px solid #0f4a35; }
-    .header td { vertical-align: bottom; }
+    .header td { vertical-align: middle; }
+    .brand-table { width: auto; }
+    .brand-table td { vertical-align: middle; padding: 0; }
+    .logo-cell { width: 82px; padding-right: 10px !important; }
+    .logo { max-width: 72px; max-height: 48px; }
     .marca { font-size: 18px; font-weight: bold; color: #0f4a35; }
     .marca-sub { font-size: 9px; color: #6b7280; }
     .titulo-doc { text-align: right; font-size: 13px; font-weight: bold; color: #0f4a35; }
@@ -61,8 +65,17 @@
     <table>
         <tr>
             <td>
-                <div class="marca">{{ $aseguradora }}</div>
-                <div class="marca-sub">Póliza de seguro · Documento completo</div>
+                <table class="brand-table">
+                    <tr>
+                        @if($logo)
+                            <td class="logo-cell"><img class="logo" src="{{ $logo }}" alt="Logo de {{ $aseguradora }}"></td>
+                        @endif
+                        <td>
+                            <div class="marca">{{ $aseguradora }}</div>
+                            <div class="marca-sub">Póliza de seguro · Documento completo</div>
+                        </td>
+                    </tr>
+                </table>
             </td>
             <td class="titulo-doc">
                 Póliza {{ $poliza['numero'] }}

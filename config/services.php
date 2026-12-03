@@ -42,6 +42,19 @@ return [
         'recibos_permitir_directo' => env('STRIPE_RECIBOS_DIRECTO', false),
     ],
 
+    'greenapi' => [
+        'url' => env('GREENAPI_URL', 'https://7107.api.greenapi.com'),
+        'id_instance' => env('GREENAPI_ID_INSTANCE'),
+        'token' => env('GREENAPI_TOKEN', ''),
+        'enabled' => (bool) env('GREENAPI_ENABLED', false),
+    ],
+    'gsea' => [
+        'base_url' => env('GSEA_API_URL', ''),
+        'api_key' => env('GSEA_API_KEY', ''),
+        'timeout' => 15,
+    ],
+    'pago_en_linea_path' => env('PAGO_EN_LINEA_PATH', '/pago-en-linea'),
+
         'cron' => [
         'token' => env('CRON_TOKEN'),
     ],

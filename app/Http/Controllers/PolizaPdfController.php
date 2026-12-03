@@ -27,10 +27,10 @@ class PolizaPdfController extends Controller
 
             $pdf = $this->servicio->generar($poliza);
 
-            $nombre = 'Poliza-' . preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $poliza->numero_poliza) . '.pdf';
+            $nombre = $this->servicio->nombreArchivo($poliza);
             $modo = $request->boolean('ver') ? 'inline' : 'attachment';
 
-            return response($pdf->output(), 200, [
+            return response($pdf, 200, [
                 'Content-Type'        => 'application/pdf',
                 'Content-Disposition' => "{$modo}; filename=\"{$nombre}\"",
             ]);

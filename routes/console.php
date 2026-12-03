@@ -13,4 +13,5 @@ Schedule::command('suscripciones:avisar')->dailyAt('15:00'); // 09:00 en Mérida
 Schedule::command('suscripciones:cobrar')->hourly();
 Schedule::command('siniestros:recordar-documentos')->dailyAt('15:00'); // 09:00 en Mérida
 Schedule::command('polizas:marcar-vencidas')->dailyAt('15:00');
+Schedule::command('whatsapp:recordatorios')->dailyAt('09:00')->timezone('America/Merida');
 

@@ -1,0 +1,72 @@
+CONTEXTO PARA FRONTEND: WHATSAPP Y PAGOS EN LINEA
+
+Backend: BalamCore Laravel API.
+Este workspace no incluye el repositorio React. Este archivo describe el contrato frontend a partir de las rutas y controladores backend existentes.
+
+1. DATOS WHATSAPP DEL CLIENTE
+
+Agregar al formulario de alta/edicion de clientes:
+- whatsapp_opt_in: booleano, checkbox de consentimiento explicito. Por defecto false.
+- whatsapp_telefono: telefono de WhatsApp, nullable; puede ser distinto del telefono principal.
+
+La API de clientes acepta esos dos campos al crear y actualizar. Los devuelve en el listado y el detalle del cliente.
+No se envian WhatsApps si whatsapp_opt_in es false o falta whatsapp_telefono.
+El backend normaliza numeros mexicanos de 10 digitos y tambien acepta prefijos 52/521.
+
+No enviar GREENAPI_TOKEN ni ninguna credencial Green API al navegador, al bundle React ni a variables VITE_*.
+El envio de WhatsApp, los PDFs y sus credenciales son responsabilidad exclusiva del backend.
+
+2. PAGINA PUBLICA DE PAGO EN LINEA
+
+URL de la pagina:
+https://aseguradora-balamcore-front.vercel.app/pago-en-linea
+
+Variables backend relacionadas:
+FRONTEND_URL=https://aseguradora-balamcore-front.vercel.app
+PAGO_EN_LINEA_PATH=/pago-en-linea
+
+Contrato existente en la API:
+- POST /api/pago-en-linea/poliza con { "poliza": "<numero de poliza>" }
+- POST /api/pago-en-linea/recibos con { "poliza": "<numero de poliza>", "endoso": "<opcional>" }
+- POST /api/pago-en-linea/checkout para iniciar el pago de recibos seleccionados.
+- GET /api/pago-en-linea/resultado/{ref} consulta el resultado del pago.
+
+El backend construye enlaces a la pagina publica base, sin IDs ni parametros de precarga. El cliente debe ingresar el numero de poliza en la pagina y seleccionar los recibos pendientes. El numero de recibo y la poliza se incluyen en el texto del recordatorio.
+El parametro ?ref=<uuid> se usa en el retorno de Stripe despues de un pago; no es un token de acceso ni un parametro de preseleccion.
+No se implemento token firmado ni enlace individual por recibo, porque el contrato actual busca recibos por numero de poliza.
+
+Si se desea que el enlace del recordatorio precargue la poliza, actualizar la pagina para leer un parametro acordado (por ejemplo ?poliza=...) y avisar al backend para que genere ese formato. Ese query param no se debe asumir hasta implementarlo y probarlo en PagoEnLinea.jsx.
+
+3. AVISOS Y PLANTILLAS DE WHATSAPP
+
+El backend arma mensajes con datos actuales del cliente, poliza o siniestro; no hay mensajes de cliente precargados. Los avisos salen solo con whatsapp_opt_in activo y whatsapp_telefono configurado.
+
+Eventos enviados al cliente:
+- Poliza emitida: mensaje de confirmacion con el PDF generado de la poliza.
+- Poliza o recibo proximo a vencer: recordatorio diario para vencimientos de hoy o dentro de 7 dias, con enlace al portal de pago. El cliente ingresa el numero de poliza para consultar recibos.
+- Siniestro: apertura, documentos faltantes/completos, documento rechazado, recordatorios, resolucion/rechazo, indemnizacion aprobada/pagada o monto cero.
+- Aviso manual de poliza por vencer.
+
+Los textos se construyen en backend y se guardan en whatsapp_mensajes con su tipo, texto, estado y respuesta del proveedor. Actualmente no hay endpoint para que React lea el historial; el envio y los PDFs siguen siendo responsabilidad exclusiva del backend.
+OTP, alertas internas de seguridad y avisos de facturacion de la cuenta de aseguradora no se copian al WhatsApp del cliente.
+
+Para ver los recordatorios elegibles del dia sin enviarlos: php artisan whatsapp:recordatorios --preview.
+
+4. OPERACION BACKEND
+
+Despues del despliegue:
+- Ejecutar php artisan migrate --force.
+- Ejecutar un scheduler (php artisan schedule:work o Cron Job con php artisan schedule:run cada minuto).
+- Ejecutar un worker persistente: php artisan queue:work --tries=1 --timeout=80.
+- Probar Green API desde backend con php artisan whatsapp:probar 5512345678.
+
+El comando de recordatorios es php artisan whatsapp:recordatorios y su horario es diario a las 09:00 America/Merida.
+
+5. VARIABLES GREEN API (SOLO BACKEND)
+
+GREENAPI_URL=https://7107.api.greenapi.com
+GREENAPI_ID_INSTANCE=710722821734
+GREENAPI_TOKEN=<configurar en el .env ignorado y en Render; no versionar ni exponer al frontend>
+GREENAPI_ENABLED=true
+
+El backend tambien usa FRONTEND_URL y PAGO_EN_LINEA_PATH descritos arriba. El token no se incluye en este archivo.
