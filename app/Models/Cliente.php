@@ -28,6 +28,8 @@ class Cliente extends Model
         'tipo_identificacion',
         'numero_identificacion',
         'numero_de_telefono',
+        'whatsapp_opt_in',
+        'whatsapp_telefono',
         'telefono_alternativo',
         'correo',
         'domicilio',
@@ -41,7 +43,8 @@ class Cliente extends Model
 
     protected $casts = [
         'fecha_nacimiento' => 'date',
-        'fecha_registro' => 'datetime'
+        'fecha_registro' => 'datetime',
+        'whatsapp_opt_in' => 'boolean',
     ];
 
     // Accessor para nombre completo (como usa el frontend)

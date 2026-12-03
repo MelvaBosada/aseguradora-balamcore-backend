@@ -59,21 +59,36 @@ class PolizaPdfService
     public function __construct(
         private PolizaFinanzasService $finanzas,
         private PolizaCoberturasService $coberturas,
-        private PolizaBitacoraService $bitacora
+        private PolizaBitacoraService $bitacora,
+        private AseguradoraLogoService $logos
     ) {
     }
 
-    /** PDF listo para descargar (->output()) o mostrar. */
-    public function generar(Poliza $poliza)
+    /** Contenido PDF reutilizable por descargas y envíos en segundo plano. */
+    public function generar(Poliza $poliza): string
     {
         return Pdf::loadView('pdf.poliza', $this->datos($poliza))
-            ->setPaper('letter', 'portrait');
+            ->setPaper('letter', 'portrait')
+            ->output();
+    }
+
+    public function nombreArchivo(Poliza $poliza): string
+    {
+        $numero = preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $poliza->numero_poliza);
+
+        return $numero !== ''
+            ? "Poliza-{$numero}.pdf"
+            : "poliza-{$poliza->id}.pdf";
     }
 
     /** Todos los datos que necesita la vista. */
     public function datos(Poliza $poliza): array
     {
-        $poliza->loadMissing(['cliente', 'endosos']);
+        $poliza->loadMissing(['cliente', 'aseguradora', 'endosos']);
+        if (!$poliza->cliente || (int) $poliza->cliente->id_aseguradora !== (int) $poliza->id_aseguradora) {
+            throw new \RuntimeException('La póliza no pertenece al tenant de su cliente.');
+        }
+
         $idAseg = (int) $poliza->id_aseguradora;
 
         // ── Cálculos
@@ -129,7 +144,8 @@ class PolizaPdfService
             : null;
 
         return [
-            'aseguradora' => $this->nombreAseguradora($idAseg),
+            'aseguradora' => $this->nombreAseguradora($poliza),
+            'logo' => $this->logos->paraPdf($poliza->aseguradora?->logo),
             'generado_en' => now()->format('d/m/Y H:i'),
             'generado_por' => $this->nombreUsuario(),
 
@@ -396,20 +412,11 @@ class PolizaPdfService
         return self::ESTATUS[$e] ?? (string) $e;
     }
 
-    private function nombreAseguradora(int $idAseg): string
+    private function nombreAseguradora(Poliza $poliza): string
     {
-        try {
-            if (class_exists(\App\Models\Aseguradora::class)) {
-                $a = \App\Models\Aseguradora::find($idAseg);
-                if ($a) {
-                    return (string) ($a->nombre ?? $a->razon_social ?? $a->nombre_comercial ?? 'Aseguradora');
-                }
-            }
-        } catch (\Throwable $e) {
-            // si el modelo/columna se llama distinto, no se rompe el PDF
-        }
+        $aseguradora = $poliza->aseguradora;
 
-        return 'Aseguradora';
+        return (string) ($aseguradora?->nombre ?? $aseguradora?->razon_social ?? 'Aseguradora');
     }
 
     private function nombreUsuario(): string

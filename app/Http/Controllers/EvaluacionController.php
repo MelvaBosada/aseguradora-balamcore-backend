@@ -9,6 +9,7 @@ use App\Models\Poliza;
 use App\Models\Cliente;
 use App\Models\Empleado;
 use App\Models\Indemnizaciones;
+use App\Services\EvaluacionPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
@@ -227,6 +228,39 @@ class EvaluacionController extends Controller
     }
 }
     
+    public function pdf(Request $request, int $id, EvaluacionPdfService $pdfs)
+    {
+        $evaluacion = Evaluacion::with([
+            'siniestro.aseguradora',
+            'siniestro.reporte.poliza.cliente',
+            'empleado',
+            'cobertura',
+        ])->findOrFail($id);
+        $siniestro = $evaluacion->siniestro;
+
+        abort_if(
+            ! $siniestro || (int) $siniestro->id_aseguradora !== (int) $request->user()->id_aseguradora,
+            404,
+            'Evaluación no encontrada.'
+        );
+
+        $autoriza = $request->user()->tienePermiso('evaluaciones.autorizar')
+            || $request->user()->tienePermiso('evaluaciones.autorizar_alto');
+        if (! $autoriza) {
+            Siniestro::visiblePara($request->user())
+                ->where('siniestros.id', $siniestro->id)
+                ->firstOrFail();
+        }
+
+        $modo = $request->boolean('ver') ? 'inline' : 'attachment';
+        $nombre = $pdfs->nombreArchivo($evaluacion);
+
+        return response($pdfs->generar($evaluacion), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "{$modo}; filename=\"{$nombre}\"",
+        ]);
+    }
+
     private function traducirPrioridad($prioridad)
     {
         $map = [

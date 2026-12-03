@@ -14,6 +14,7 @@ use App\Services\PolizaBitacoraService;
 use App\Services\PolizaCoberturasService;
 use App\Services\PolizaFinanzasService;
 use App\Services\PolizaRecibosService;
+use App\Services\WhatsAppChannel;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -288,7 +289,7 @@ class PolizaController extends Controller
 
     // ───────────────────────── Alta ─────────────────────────
 
-    public function store(Request $request)
+    public function store(Request $request, WhatsAppChannel $whatsapp)
     {
         try {
             $user = auth()->user();
@@ -409,6 +410,24 @@ class PolizaController extends Controller
             });
 
             Log::info('Póliza creada ID: ' . $poliza->id . ' N°: ' . $poliza->numero_poliza);
+
+            $cliente = Cliente::where('id', $poliza->id_cliente)
+                ->where('id_aseguradora', $poliza->id_aseguradora)
+                ->first();
+
+            if ($cliente) {
+                $nombre = trim($cliente->nombre.' '.$cliente->apellidos);
+                $inicio = Carbon::parse($poliza->fecha_inicio)->format('d/m/Y');
+                $fin = Carbon::parse($poliza->fecha_fin)->format('d/m/Y');
+                $whatsapp->enviarPlantilla(
+                    $cliente,
+                    'poliza_emitida',
+                    "Hola {$nombre}, tu póliza {$poliza->numero_poliza} fue emitida correctamente. "
+                        ."Adjuntamos el documento de tu póliza, con vigencia del {$inicio} al {$fin}.",
+                    $poliza,
+                    "poliza:{$poliza->id}:emitida"
+                );
+            }
 
             return response()->json(['message' => 'Póliza creada exitosamente', 'poliza' => $poliza], 201);
 

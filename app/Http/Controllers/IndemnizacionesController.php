@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Indemnizaciones;
 use App\Models\Siniestro;
 use App\Services\IndemnizacionService;
+use App\Services\IndemnizacionPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -94,6 +95,19 @@ class IndemnizacionesController extends Controller
         return $fila
             ? response()->json($this->formatear($fila))
             : response()->json(['message' => 'No encontrada'], 404);
+    }
+
+    /** GET /indemnizaciones/{id}/pdf — descarga el documento con la cuenta bancaria enmascarada. */
+    public function pdf(Request $request, int $id, IndemnizacionPdfService $pdfs)
+    {
+        $indemnizacion = $this->buscar($request, $id);
+        $modo = $request->boolean('ver') ? 'inline' : 'attachment';
+        $nombre = $pdfs->nombreArchivo($indemnizacion);
+
+        return response($pdfs->generar($indemnizacion), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "{$modo}; filename=\"{$nombre}\"",
+        ]);
     }
 
     /** GET /siniestros/{id}/indemnizaciones — para la pestaña del expediente. */

@@ -1,0 +1,97 @@
+INTEGRAR FOLIOS DE G-SEA EN EL FRONTEND
+
+1. CONFIGURACIÓN
+
+El frontend debe llamar al backend de BalamCore, no a G-SEA directamente.
+Usa la URL base del backend que ya tenga configurada el proyecto. En producción
+será la URL de BalamCore en Render.
+
+La variable GSEA_API_KEY es privada del backend y nunca debe agregarse al
+frontend, a Vercel ni a variables VITE_ o NEXT_PUBLIC_.
+
+2. AUTENTICACIÓN Y CONSULTA
+
+La ruta es:
+
+GET /api/folios
+
+La ruta requiere un usuario autenticado y el permiso gsea.folios. Usa el token
+Sanctum que el frontend ya recibe al iniciar sesión y envíalo como Bearer token.
+Si el proyecto ya tiene un cliente Axios configurado con la URL base y el token,
+úsalo:
+
+const response = await api.get('/folios');
+setFolios(response.data.data);
+
+Si no existe un cliente configurado, la llamada equivale a:
+
+const response = await fetch(`${URL_BACKEND}/api/folios`, {
+  headers: {
+    Accept: 'application/json',
+    Authorization: `Bearer ${token}`,
+  },
+});
+
+if (!response.ok) {
+  throw new Error(`Error al consultar folios: HTTP ${response.status}`);
+}
+
+const resultado = await response.json();
+setFolios(resultado.data);
+
+Reemplaza URL_BACKEND y token por los valores que ya maneja el proyecto.
+Si la URL base ya termina en /api, solicita /folios en vez de /api/folios.
+
+3. RESPUESTA
+
+La respuesta tiene esta estructura:
+
+{
+  "success": true,
+  "total": 1,
+  "data": [
+    {
+      "folio": "TR-1042",
+      "tipo": "Emisión",
+      "tipo_tramite": null,
+      "etapa": "Revisión",
+      "estado": null,
+      "semaforo": "verde",
+      "nombre_agente": "Ana Pérez",
+      "ramo": "Autos",
+      "subramo": "Tradicional",
+      "poliza_referencia": "888555-333",
+      "aseguradora": "QUALITAS",
+      "fecha_alta": "2026-11-01",
+      "fecha_ultima_modificacion": "2026-12-01T17:20:00-06:00",
+      "centro_emisor": null,
+      "dias_fecha_alta": 30,
+      "dias_etapa_actual": 2
+    }
+  ],
+  "consultado_at": "2026-12-02T18:00:00-06:00"
+}
+
+Campos disponibles por folio:
+folio, tipo, tipo_tramite, etapa, estado, semaforo, nombre_agente, ramo,
+subramo, poliza_referencia, aseguradora, fecha_alta,
+fecha_ultima_modificacion, centro_emisor, dias_fecha_alta y
+dias_etapa_actual.
+
+4. ERRORES COMUNES
+
+401: falta el token o no es válido. Inicia sesión y usa el token actual.
+403: el usuario no tiene el permiso gsea.folios. Un Administrador puede revisar
+     los permisos del rol en BalamCore.
+502 o 503: G-SEA no respondió o la integración del backend no está configurada.
+
+5. ANTES DE PROBAR EN PRODUCCIÓN
+
+- Configura GSEA_API_URL y GSEA_API_KEY en las variables privadas de Render
+  para BalamCore. Nunca las pongas en el frontend.
+- Ejecuta las migraciones del backend.
+- Confirma que el usuario tenga permiso para consultar folios.
+- Despliega el backend y luego prueba GET /api/folios con una sesión iniciada.
+
+El backend consulta G-SEA y devuelve únicamente los campos aprobados. El
+frontend no necesita conocer la API key ni llamar a G-SEA.

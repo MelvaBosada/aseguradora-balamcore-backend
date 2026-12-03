@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Poliza;
+use App\Models\Cliente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Carbon\Carbon;
+use App\Services\PagoEnLineaLinkService;
+use App\Services\WhatsAppChannel;
 
 class PolizaVencerController extends Controller
 {
@@ -98,7 +101,7 @@ class PolizaVencerController extends Controller
 
 
     // ── AVISAR (enviar correo) ────────────────────────────
-    public function avisar(Request $request)
+    public function avisar(Request $request, WhatsAppChannel $whatsapp, PagoEnLineaLinkService $links)
     {
         $request->validate(['poliza_id' => 'required|integer']);
 
@@ -107,6 +110,9 @@ class PolizaVencerController extends Controller
             ->join('empleados', 'polizas.id_empleado', '=', 'empleados.id')
             ->where('polizas.id', $request->poliza_id)
             ->select(
+                'polizas.id as id_poliza',
+                'polizas.id_aseguradora',
+                'polizas.id_cliente',
                 'polizas.numero_poliza',
                 'polizas.tipo',
                 'polizas.fecha_fin',
@@ -150,6 +156,33 @@ class PolizaVencerController extends Controller
         DB::table('polizas')
             ->where('id', $request->poliza_id)
             ->update(['aviso_enviado_at' => Carbon::now()]);
+
+        $cliente = Cliente::where('id', $poliza->id_cliente)
+            ->where('id_aseguradora', $poliza->id_aseguradora)
+            ->first();
+        $modeloPoliza = Poliza::where('id', $poliza->id_poliza)
+            ->where('id_cliente', $poliza->id_cliente)
+            ->where('id_aseguradora', $poliza->id_aseguradora)
+            ->first();
+
+        if ($cliente && $modeloPoliza) {
+            $nombre = trim($cliente->nombre.' '.$cliente->apellidos);
+            $aviso = match (true) {
+                $diasRestantes < 0 => 'venció hace '.abs($diasRestantes).' '.(abs($diasRestantes) === 1 ? 'día' : 'días'),
+                $diasRestantes === 0 => 'vence hoy',
+                default => 'vence en '.$diasRestantes.' '.($diasRestantes === 1 ? 'día' : 'días'),
+            };
+
+            $whatsapp->enviarCorreo(
+                $cliente,
+                self::class,
+                'Aviso de vencimiento de póliza',
+                "Hola {$nombre}, te avisamos que tu póliza {$poliza->numero_poliza} ({$tipo}) {$aviso} ({$vence})."
+                    ."\nConsulta y paga tus recibos en línea: ".$links->generar(),
+                $modeloPoliza,
+                'poliza_vencimiento'
+            );
+        }
 
         return response()->json(['message' => 'Correo enviado correctamente']);
     }

@@ -1,0 +1,43 @@
+CAMBIOS FRONTEND: PDF DE EVALUACION E INDEMNIZACION
+
+El backend ya genera los documentos desde datos guardados en la base. El frontend debe dejar de construir/descargar estos dos PDFs con EvaluacionDocumento, IndemnizacionDocumento y usePDFExport.
+Los PDFs de póliza, evaluación e indemnización incluyen el logo cargado en la ficha de la aseguradora.
+
+RUTAS
+- GET /api/evaluaciones/{id}/pdf
+- GET /api/indemnizaciones/{id}/pdf
+- Agregar ?ver=1 para vista inline. Sin ese parametro, la respuesta se descarga como archivo.
+- Ambas rutas requieren el token Bearer existente y respetan permisos de tenant/caso.
+- Respuesta: application/pdf.
+
+CAMBIOS EN pages/admin/Evaluaciones.jsx
+1. En la accion "Ver PDF", usar fila.id para solicitar /evaluaciones/{fila.id}/pdf?ver=1.
+2. En la accion "Descargar PDF", solicitar /evaluaciones/{id}/pdf y guardar el Blob con el nombre Evaluacion-EV-000001.pdf (usar el nombre enviado en Content-Disposition si se desea).
+3. Reemplazar el componente <EvaluacionDocumento .../> del modal por un <iframe title="Evaluacion" src={urlPdf} />.
+4. Quitar el uso de usePDFExport para este documento. Mantener el JSON de detalle solo si la pantalla lo necesita para otros datos.
+
+CAMBIOS EN pages/admin/Indemnizaciones.jsx
+1. En la accion "Ver PDF", usar item.id para solicitar /indemnizaciones/{item.id}/pdf?ver=1.
+2. En "Descargar PDF", solicitar /indemnizaciones/{item.id}/pdf y descargar el Blob como Indemnizacion-000001.pdf.
+3. Reemplazar <IndemnizacionDocumento .../> del modal por un <iframe title="Indemnizacion" src={urlPdf} />.
+4. Quitar el uso de usePDFExport para este documento. No usar la cuenta bancaria completa recibida por el endpoint JSON para construir el PDF; el PDF del servidor solo muestra los ultimos cuatro digitos.
+
+SOLICITUD DEL PDF DESDE REACT
+Usar el token de autenticacion actual. Por ejemplo:
+
+const response = await fetch(`${API_BASE}/evaluaciones/${id}/pdf?ver=1`, {
+  headers: {
+    Authorization: `Bearer ${localStorage.getItem("token")}`,
+    Accept: "application/pdf",
+  },
+});
+if (!response.ok) throw new Error("No se pudo generar el PDF.");
+const urlPdf = URL.createObjectURL(await response.blob());
+
+Para descargar, hacer la misma solicitud sin ?ver=1 y usar un enlace temporal con download. Liberar el object URL con URL.revokeObjectURL cuando se cierre el modal o termine la descarga. Mostrar los errores en el aviso/modal existente.
+
+WHATSAPP
+No se requiere llamada desde React para adjuntar los documentos:
+- Al comunicar una evaluacion aprobada, rechazada o sin monto de indemnizacion, el backend genera y adjunta el PDF de evaluacion.
+- Al comunicar una indemnizacion pagada, el backend genera y adjunta el PDF de indemnizacion actualizado.
+- Los envios solo ocurren si el cliente tiene whatsapp_opt_in activo y whatsapp_telefono configurado.
